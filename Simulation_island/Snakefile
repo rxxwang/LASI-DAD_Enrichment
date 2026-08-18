@@ -1,0 +1,108 @@
+dir = "/net/orion/skardia_lab/clubhouse/research/projects/LASI/morrison_lab/20260519_Enrichment/Simulation_island/"
+dir_ewas = "/net/orion/skardia_lab/clubhouse/research/projects/LASI/morrison_lab/20250822_EWAS4/results4_fillin_nan/"
+nperm = 1000
+BIOMARKERS = ["w1gfap_final", "w1nfl_final", "w1ptau_final", "w1totaltau_final", "abeta_ratio"]
+
+rule all:
+  input:
+    expand(dir + "permutation/results/results_{biomarker}_{perm}.RDS", biomarker = BIOMARKERS, perm = range(1,nperm+1)),
+    
+    
+
+# CpG Island shuffle
+rule shuffle:
+  input:
+    bedfile = dir + "cpgIslands.bed",
+    genome = dir + "hg38_chr1_22.genome",
+    gap = dir + "hg38gaps_centromeres_combined.bed"
+  output:
+    permutation = dir + "permutation/island_{perm}.bed"
+  wildcard_constraints:
+    perm = "\d+"
+  resources:
+    mem_mb = 10000,
+    runtime = 30
+  shell:
+    "bedtools shuffle -i {input.bedfile} -g {input.genome} -excl {input.gap} -seed {wildcards.perm} > {output.permutation}"
+
+# create shore file
+rule flank_shore:
+  input:
+    island = dir + "permutation/island_{perm}.bed",
+    genome = dir + "hg38_chr1_22.genome"
+  output:
+    northshore = dir + "permutation/northshore_{perm}.bed",
+    southshore = dir + "permutation/southshore_{perm}.bed"
+  wildcard_constraints:
+    perm = "\d+"
+  resources:
+    mem_mb = 10000,
+    runtime = 30
+  shell:
+    "bedtools flank -r 0 -l 2000 -i {input.island} -g {input.genome} > {output.northshore} && "
+    "bedtools flank -l 0 -r 2000 -i {input.island} -g {input.genome} > {output.southshore}"
+
+# Create shelf file
+rule flank_shelf:
+  input:
+    northshore = dir + "permutation/northshore_{perm}.bed",
+    southshore = dir + "permutation/southshore_{perm}.bed",
+    genome = dir + "hg38_chr1_22.genome"
+  output:
+    northshelf = dir + "permutation/northshelf_{perm}.bed",
+    southshelf = dir + "permutation/southshelf_{perm}.bed"
+  wildcard_constraints:
+    perm = "\d+"
+  resources:
+    mem_mb = 10000,
+    runtime = 30
+  shell:
+    "bedtools flank -r 0 -l 2000 -i {input.northshore} -g {input.genome} > {output.northshelf} && "
+    "bedtools flank -l 0 -r 2000 -i {input.southshore} -g {input.genome} > {output.southshelf}"
+
+# Use intersect to get cpgs in islands/shores/shelves etc
+rule intersect:
+  input:
+    island = dir + "permutation/island_{perm}.bed",
+    northshore = dir + "permutation/northshore_{perm}.bed",
+    southshore = dir + "permutation/southshore_{perm}.bed",
+    northshelf = dir + "permutation/northshelf_{perm}.bed",
+    southshelf = dir + "permutation/southshelf_{perm}.bed",
+    cpgs = dir + "cpgs.bed"
+  output:
+    cpgsinisland = dir + "permutation/cpgs_in_island_{perm}.bed",
+    cpgsinnshore = dir + "permutation/cpgs_in_nshore_{perm}.bed",
+    cpgsinnshelf = dir + "permutation/cpgs_in_nshelf_{perm}.bed",
+    cpgsinsshore = dir + "permutation/cpgs_in_sshore_{perm}.bed",
+    cpgsinsshelf = dir + "permutation/cpgs_in_sshelf_{perm}.bed"
+  wildcard_constraints:
+    perm = "\d+"
+  resources:
+    mem_mb = 10000,
+    runtime = 30
+  shell:
+    "bedtools intersect -a {input.cpgs} -b {input.island} > {output.cpgsinisland} && "
+    "bedtools intersect -a {input.cpgs} -b {input.northshore} > {output.cpgsinnshore} && "
+    "bedtools intersect -a {input.cpgs} -b {input.southshore} > {output.cpgsinsshore} && "
+    "bedtools intersect -a {input.cpgs} -b {input.northshelf} > {output.cpgsinnshelf} && "
+    "bedtools intersect -a {input.cpgs} -b {input.southshelf} > {output.cpgsinsshelf}"
+
+rule reml:
+  input:
+    cpgsinisland = dir + "permutation/cpgs_in_island_{perm}.bed",
+    cpgsinnshore = dir + "permutation/cpgs_in_nshore_{perm}.bed",
+    cpgsinnshelf = dir + "permutation/cpgs_in_nshelf_{perm}.bed",
+    cpgsinsshore = dir + "permutation/cpgs_in_sshore_{perm}.bed",
+    cpgsinsshelf = dir + "permutation/cpgs_in_sshelf_{perm}.bed",
+    result_ewas = dir_ewas + "model2.fillin.nan.{biomarker}.RDS"
+  output:
+    results = dir + "permutation/results/results_{biomarker}_{perm}.RDS"
+  wildcard_constraints:
+    perm = "\d+"
+  resources:
+    mem_mb = 10000,
+    runtime = 120
+  script:
+    dir + "reml.R"
+    
+ 

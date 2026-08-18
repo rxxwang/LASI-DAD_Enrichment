@@ -1,0 +1,11 @@
+snakemake \
+   --keep-going \
+   --rerun-incomplete \
+   --jobs 1000 \
+   --max-jobs-per-second 5 \
+   --latency-wait 60 \
+   --executor slurm \
+   --default-resources \
+   --slurm-logdir /net/orion/skardia_lab/clubhouse/research/projects/LASI/morrison_lab/snake-log/ \
+   --skip-script-cleanup \
+   --slurm-keep-successful-logs
